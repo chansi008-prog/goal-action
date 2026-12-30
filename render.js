@@ -110,7 +110,7 @@ export function draw(day, dateLabel, scale = SCALE) {
       const h = i ? 62 : 46;
       const used = onLine(ctx, targetText(key, i, day.goals[key][i]), x + 86, y, 275, h, 22, RED);
       const left = used ? used + 16 : 0;
-      onLine(ctx, clean(entryText(key, i, day.goals[key][i], day[key][i])), x + 86 + left, y, 473 - left, h, 22);
+      onLine(ctx, clean(entryText(key, i, day[key][i])), x + 86 + left, y, 473 - left, h, 22);
     });
   };
   list(66, '2', '행동목표 3가지 (일 단위)', 'acts');

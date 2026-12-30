@@ -22,21 +22,20 @@ export function digits(v, dot) {
   return p < 0 ? s : s.slice(0, p + 1) + s.slice(p + 1).replaceAll('.', '');
 }
 export const comma = n => { const [a, b] = n.split('.'); return !n ? '' : Number(a).toLocaleString('ko-KR') + (b === undefined ? '' : '.' + b); };
-// 목표 하나: n = 숫자, t = 직접 쓴 글, own = 직접 쓰기로 바꿨는지
-const target = v => ({ n: digits(str(v?.n, 12), true), t: str(v?.t, 200), own: !!v?.own });
+// 목표 하나: n = 숫자
+const target = v => ({ n: digits(str(v?.n, 12), true) });
 const normGoals = g => ({ goal: str(g?.goal, 400), acts: three(g?.acts, target), nums: three(g?.nums, target), at: Number(g?.at) || 0 });
 export const targetText = (key, i, it) => {
-  if (it.own) return it.t.trim();
   const [name, mid, unit] = ITEMS[key][i];
   return it.n ? `${name}${mid}${comma(it.n).replace(/\.$/, '')}${unit}` : name;
 };
 // 매일 적은 것: PV 칸에 숫자만 썼으면 '만PV'를 붙인다. 글을 섞어 썼으면 쓴 그대로
-export const entryText = (key, i, it, v) => {
+export const entryText = (key, i, v) => {
   v = v.trim();
-  return isMan(key, i) && !it.own && /^[\d,]+(\.\d*)?$/.test(v) ? comma(digits(v, true)).replace(/\.$/, '') + ITEMS[key][i][2] : v;
+  return isMan(key, i) && /^[\d,]+(\.\d*)?$/.test(v) ? comma(digits(v, true)).replace(/\.$/, '') + ITEMS[key][i][2] : v;
 };
 export const getGoals = () => normGoals(read(GOALS));
-export const goalsEmpty = g => !g.goal.trim() && ![...g.acts, ...g.nums].some(it => it.own ? it.t.trim() : it.n);
+export const goalsEmpty = g => !g.goal.trim() && ![...g.acts, ...g.nums].some(it => it.n);
 // 목표를 바꾸면 오늘부터의 기록에만 새 목표를 쓴다. 지난 날은 그때 목표 그대로
 export function saveGoals(g, today) {
   g = { ...normGoals(g), at: Date.now() };

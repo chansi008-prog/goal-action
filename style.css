@@ -32,8 +32,6 @@ textarea::placeholder { color: #8C837A; font-weight: 300; }
 .row label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; border-bottom: 2px dashed var(--dash); white-space: nowrap; min-height: 44px; }
 .row label:focus-within { border-bottom: 2px solid var(--green); }
 .row input { flex: 1; min-width: 48px; width: 0; height: 36px; border: 0; border-radius: 8px; background: #FFF4D6; text-align: center; font-weight: 700; font-size: 18px; color: var(--green); outline: 0; padding: 2px 4px 0; }
-.row > button { flex: none; width: 40px; height: 44px; margin-right: -10px; display: grid; place-items: center; color: var(--muted); font-size: 14px; }
-.row > button svg { width: 18px; height: 18px; }
 
 .entry { display: block; position: relative; margin-top: 12px; }
 .entry em { font-style: normal; color: #C41F17; }

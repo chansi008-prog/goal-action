@@ -1,7 +1,7 @@
 import * as S from './store.js';
 import { draw, ensureFonts, toBlob, W, H } from './render.js';
 
-const APP_VERSION = 'v1.0';
+const APP_VERSION = 'v1.1';
 const $ = (s, el = document) => el.querySelector(s);
 const app = $('#app');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -79,10 +79,8 @@ function render() {
 let goals = null;   // 고치고 있는 목표
 function targetRow(key, i) {
   const it = goals[key][i], [name, , unit] = S.ITEMS[key][i];
-  return `<div class="row" data-key="${key}" data-i="${i}"><b>${i + 1}.</b>${it.own
-    ? `<textarea rows="1" maxlength="40" aria-label="${name} 대신 쓸 목표" placeholder="목표 직접 쓰기">${esc(it.t)}</textarea>`
-    : `<label><span>${name}</span><input inputmode="${S.isMan(key, i) ? 'decimal' : 'numeric'}" autocomplete="off" maxlength="9" value="${S.comma(it.n)}" aria-label="${name} 목표 숫자(${unit})"><span>${unit}</span></label>`}
-    <button data-act="own" aria-label="${it.own ? `${name} 숫자로 쓰기` : `${name} 대신 직접 쓰기`}">${it.own ? '123' : ic.pen}</button></div>`;
+  return `<div class="row" data-key="${key}" data-i="${i}"><b>${i + 1}.</b>
+    <label><span>${name}</span><input inputmode="${S.isMan(key, i) ? 'decimal' : 'numeric'}" autocomplete="off" maxlength="9" value="${S.comma(it.n)}" aria-label="${name} 목표 숫자(${unit})"><span>${unit}</span></label></div>`;
 }
 function goalPage() {
   goals = S.getGoals();
@@ -99,28 +97,18 @@ function goalPage() {
 }
 const saved = ok => { if (!ok) toast('저장 공간이 없어 저장하지 못했어요'); };
 const saveGoals = () => saved(S.saveGoals(goals, today()));
-function toggleOwn(row) {
-  const { key, i } = row.dataset, it = goals[key][i];
-  if (!it.own && !it.t && it.n) it.t = S.targetText(key, i, it).replace('\n', ' ');
-  it.own = !it.own;
-  saveGoals();
-  row.outerHTML = targetRow(key, +i);
-  const f = $(`[data-key="${key}"][data-i="${i}"] :is(input, textarea)`);
-  if (f.matches('textarea')) grow(f);
-  f.focus();
-}
 
 // ── 매일 적기 ──
 let form = null;   // 지금 화면에 있는 하루
 // PV 칸 오른쪽에 이미지에 나올 모습(30만PV)을 미리 보여준다
-const auto = (key, i) => { const v = form[key][i].trim(), x = S.entryText(key, i, form.goals[key][i], v); return x === v ? '' : x; };
+const auto = (key, i) => { const v = form[key][i].trim(), x = S.entryText(key, i, v); return x === v ? '' : x; };
 function writePage({ date }) {
   if (S.goalsEmpty(S.getGoals()) && !S.getDay(date)) return goalPage();
   form = S.openDay(date);
   const rows = key => [0, 1, 2].map(i => {
     const t = S.targetText(key, i, form.goals[key][i]);
     return `<label class="entry" data-key="${key}" data-i="${i}"><span>${i + 1}. <em>${esc(t)}</em></span>
-      <textarea rows="1" maxlength="100" placeholder="${key === 'acts' ? '이름이나 숫자' : S.isMan(key, i) && !form.goals[key][i].own ? '숫자만 쓰면 00만PV' : '기록할 날만 적어요'}">${esc(form[key][i])}</textarea><small>${auto(key, i)}</small></label>`;
+      <textarea rows="1" maxlength="100" placeholder="${key === 'acts' ? '이름이나 숫자' : S.isMan(key, i) ? '숫자만 쓰면 00만PV' : '기록할 날만 적어요'}">${esc(form[key][i])}</textarea><small>${auto(key, i)}</small></label>`;
   }).join('');
   app.innerHTML = `
     <div class="datebar" style="margin:0">
@@ -148,12 +136,9 @@ app.addEventListener('input', e => {
   if ('goal' in t.dataset) { goals.goal = t.value; saveGoals(); return; }
   const { key, i } = t.closest('[data-key]').dataset;
   if (t.closest('.entry')) { form[key][i] = t.value; t.nextElementSibling.textContent = auto(key, i); saved(S.saveDay(route().date, form)); return; }
-  if (t.matches('textarea')) goals[key][i].t = t.value;
-  else {
-    const n = S.digits(t.value, S.isMan(key, i)), shown = S.comma(n);
-    goals[key][i].n = n;
-    if (t.value !== shown) t.value = shown;
-  }
+  const n = S.digits(t.value, S.isMan(key, i)), shown = S.comma(n);
+  goals[key][i].n = n;
+  if (t.value !== shown) t.value = shown;
   saveGoals();
 });
 // Enter는 줄바꿈 대신 다음 칸으로
@@ -173,7 +158,7 @@ app.addEventListener('change', e => {
 
 // ── 지난 기록 ──
 // 그날 적은 것만 한 줄로: "Call 10 김OO · STP 1"
-const summary = r => ['acts', 'nums'].flatMap(k => r[k].map((v, i) => v.trim() && `${r.goals[k][i].own ? S.targetText(k, i, r.goals[k][i]) : S.ITEMS[k][i][0]} ${S.entryText(k, i, r.goals[k][i], v)}`)).filter(Boolean).join(' · ');
+const summary = r => ['acts', 'nums'].flatMap(k => r[k].map((v, i) => v.trim() && `${S.ITEMS[k][i][0]} ${S.entryText(k, i, v)}`)).filter(Boolean).join(' · ');
 function logPage({ month }) {
   const [y, m] = month.split('-').map(Number);
   const dates = S.allDates().filter(d => d.startsWith(month));
@@ -250,7 +235,6 @@ document.addEventListener('click', e => {
       break;
     case 'image':
       location.hash = `#view/${route().date}`; break;
-    case 'own': toggleOwn(b.closest('.row')); break;
     case 'month': location.replace(`#log/${d.m}`); break;
     case 'cell': location.hash = S.getDay(d.d) ? `#view/${d.d}` : `#w/${d.d}`; break;
     case 'share': if (shot) give(shot.blob, `목표를행동으로_${shot.date}.png`); break;
