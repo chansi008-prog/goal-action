@@ -3,17 +3,21 @@
 const PRE = 'goalact-day-';
 const GOALS = 'goalact-goals';
 const OPT = 'goalact-opt-';
-const I3 = [0, 1, 2];
 const isDate = s => /^\d{4}-\d{2}-\d{2}$/.test(s);
 const str = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
-const three = (a, f) => I3.map(i => f(Array.isArray(a) ? a[i] : null));
+const list = (key, a, f) => {
+  a = Array.isArray(a) ? a : [];
+  // v1.2까지는 결과목표가 3가지(장스오·SOP가 한 칸)였다. 그 칸은 장스오로 옮긴다
+  if (key === 'nums' && a.length === 3) a = [a[0], a[1], null, a[2]];
+  return ITEMS[key].map((_, i) => f(a[i]));
+};
 const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
 
-// ── 목표 ── 정해진 항목: [이름, 숫자 앞, 숫자 뒤]. \n = 이미지에서 줄바꿈
+// ── 목표 ── 정해진 항목: [이름, 숫자 앞, 숫자 뒤]
 export const ITEMS = {
   acts: [['Call 10', ' - ', '명'], ['찾팅', ' - ', '회'], ['STP', ' - ', '번']],
-  nums: [['신규가입', ' ', '명'], ['장스오, SOP', '\n', '개 증가'], ['매주', ' ', '만PV']],
+  nums: [['신규가입', ' ', '명'], ['장스오', ' ', '개 증가'], ['SOP', ' ', '개 증가'], ['매주', ' ', '만PV']],
 };
 // 숫자만 남기기. 만 단위는 10.5만처럼 소수점도 받는다
 export const isMan = (key, i) => ITEMS[key][i][2].startsWith('만');
@@ -24,17 +28,27 @@ export function digits(v, dot) {
 export const comma = n => { const [a, b] = n.split('.'); return !n ? '' : Number(a).toLocaleString('ko-KR') + (b === undefined ? '' : '.' + b); };
 // 목표 하나: n = 숫자
 const target = v => ({ n: digits(str(v?.n, 12), true) });
-const normGoals = g => ({ goal: str(g?.goal, 400), acts: three(g?.acts, target), nums: three(g?.nums, target), at: Number(g?.at) || 0 });
+const normGoals = g => ({ goal: str(g?.goal, 400), acts: list('acts', g?.acts, target), nums: list('nums', g?.nums, target), at: Number(g?.at) || 0 });
 export const targetText = (key, i, it) => {
   const [name, mid, unit] = ITEMS[key][i];
   return it.n ? `${name}${mid}${comma(it.n).replace(/\.$/, '')}${unit}` : name;
 };
-// 매일 적은 것: PV 칸에 숫자만 썼으면 '만PV'를 붙인다. 글을 섞어 썼으면 쓴 그대로
+// 결과목표에 숫자만 적었으면(단위를 붙여 적어도) 그 숫자, 글이면 null
+const UNITS = ['명', '개', '개', '만PV'];
+function amount(i, v) {
+  const m = v.trim().match(i === 3 ? /^([\d,]+(?:\.\d*)?)\s*(?:만\s*(?:PV)?)?$/i : /^([\d,]+)\s*(?:명|개|건)?$/);
+  const n = m ? parseFloat(m[1].replaceAll(',', '')) : NaN;
+  return Number.isNaN(n) ? null : n;
+}
+const withUnit = (i, n) => comma(String(Math.round(n * 100) / 100)) + UNITS[i];
+// 하루에 적은 것 보여주기: 결과목표의 숫자에는 단위를 붙이고, 글은 쓴 그대로
 export const entryText = (key, i, v) => {
-  v = v.trim();
-  return isMan(key, i) && /^[\d,]+(\.\d*)?$/.test(v) ? comma(digits(v, true)).replace(/\.$/, '') + ITEMS[key][i][2] : v;
+  const n = key === 'nums' ? amount(i, v) : null;
+  return n === null ? v.trim() : withUnit(i, n);
 };
 export const getGoals = () => normGoals(read(GOALS));
+// 장스오·SOP가 나뉘기 전에 정한 목표인지
+export const oldGoals = () => read(GOALS)?.nums?.length === 3;
 export const goalsEmpty = g => !g.goal.trim() && ![...g.acts, ...g.nums].some(it => it.n);
 // 목표를 바꾸면 오늘부터의 기록에만 새 목표를 쓴다. 지난 날은 그때 목표 그대로
 export function saveGoals(g, today) {
@@ -45,7 +59,7 @@ export function saveGoals(g, today) {
 
 // ── 하루 기록 ── acts·nums = 목표 옆에 적은 글
 const text = v => str(v, 400);
-const normDay = d => ({ goals: normGoals(d?.goals), acts: three(d?.acts, text), nums: three(d?.nums, text), at: Number(d?.at) || 0 });
+const normDay = d => ({ goals: normGoals(d?.goals), acts: list('acts', d?.acts, text), nums: list('nums', d?.nums, text), at: Number(d?.at) || 0 });
 export const isEmpty = d => ![...d.acts, ...d.nums].some(s => s.trim());
 export function getDay(date) { const d = read(PRE + date); return d ? normDay(d) : null; }
 // 기록이 없는 날은 지금 목표에 빈칸
@@ -65,6 +79,26 @@ export function allDates() {
     if (k.startsWith(PRE) && isDate(k.slice(PRE.length))) out.push(k.slice(PRE.length));
   }
   return out.sort();
+}
+
+// 주간 누적: 그 주 월요일부터 그날까지. 이름은 이어 붙이고 숫자는 더한다
+export function weekTotals(date) {
+  const [y, m, d] = date.split('-').map(Number), pad = n => String(n).padStart(2, '0');
+  const back = (new Date(y, m - 1, d).getDay() + 6) % 7, days = [];
+  for (let k = back; k >= 0; k--) {
+    const t = new Date(y, m - 1, d - k), r = getDay(`${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`);
+    if (r) days.push(r);
+  }
+  return ITEMS.nums.map((_, i) => {
+    const words = [];
+    let sum = null;
+    for (const r of days) {
+      const v = r.nums[i].trim(), n = amount(i, v);
+      if (n !== null) sum = (sum || 0) + n; else if (v) words.push(v.replace(/[,\s]+$/, ''));
+    }
+    if (sum !== null) words.push(withUnit(i, sum));
+    return words.join(', ');
+  });
 }
 
 export const getOpt = k => { try { return localStorage.getItem(OPT + k); } catch { return null; } };

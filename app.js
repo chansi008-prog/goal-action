@@ -1,7 +1,7 @@
 import * as S from './store.js';
 import { draw, ensureFonts, toBlob, W, H } from './render.js';
 
-const APP_VERSION = 'v1.2';
+const APP_VERSION = 'v1.3';
 const $ = (s, el = document) => el.querySelector(s);
 const app = $('#app');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -86,14 +86,14 @@ function targetRow(key, i) {
 }
 function goalPage() {
   goals = S.getGoals();
-  const rows = key => [0, 1, 2].map(i => targetRow(key, i)).join('');
+  const rows = key => S.ITEMS[key].map((_, i) => targetRow(key, i)).join('');
   app.innerHTML = `<h1>목표 설정</h1>
     <p class="note">한 번 정하면 매일 같은 목표가 나와요. 바꾸면 오늘부터 새 목표로 나오고, 지난 기록은 그대로예요.</p>
     ${hintHtml()}
     <section class="card"><h2><i>1</i>이번 회계연도 내가 반드시 만들고 싶은 결과</h2>
       <textarea rows="1" maxlength="90" data-goal aria-label="만들고 싶은 결과" placeholder="올해 꼭 이룰 결과 하나">${esc(goals.goal)}</textarea></section>
     <section class="card"><h2><i>2</i>행동목표 3가지 (일 단위)</h2>${rows('acts')}</section>
-    <section class="card"><h2><i>3</i>결과목표 3가지 (주 단위)</h2>${rows('nums')}</section>
+    <section class="card"><h2><i>3</i>결과목표 4가지 (주 단위)</h2>${rows('nums')}</section>
     <button class="btn pri wide" data-act="goal-done">목표 정하기 완료</button>`;
   app.querySelectorAll('textarea').forEach(grow);
 }
@@ -102,15 +102,15 @@ const saveGoals = () => saved(S.saveGoals(goals, today()));
 
 // ── 매일 적기 ──
 let form = null;   // 지금 화면에 있는 하루
-// PV 칸 오른쪽에 이미지에 나올 모습(30만PV)을 미리 보여준다
-const auto = (key, i) => { const v = form[key][i].trim(), x = S.entryText(key, i, v); return x === v ? '' : x; };
+// 결과목표 아래에 이미지에 나올 주간 누적을 보여준다
+const showWeek = date => S.weekTotals(date).forEach((v, i) => { $(`.entry[data-key="nums"][data-i="${i}"] small`).textContent = v && `이번 주 누적: ${v}`; });
 function writePage({ date }) {
   if (S.goalsEmpty(S.getGoals()) && !S.getDay(date)) return goalPage();
   form = S.openDay(date);
-  const rows = key => [0, 1, 2].map(i => {
+  const rows = key => S.ITEMS[key].map((_, i) => {
     const t = S.targetText(key, i, form.goals[key][i]);
     return `<label class="entry" data-key="${key}" data-i="${i}"><span>${i + 1}. <em>${esc(t)}</em></span>
-      <textarea rows="1" maxlength="100" placeholder="${key === 'acts' ? '이름이나 숫자' : S.isMan(key, i) ? '숫자만 쓰면 00만PV' : '기록할 날만 적어요'}">${esc(form[key][i])}</textarea><small>${auto(key, i)}</small></label>`;
+      <textarea rows="1" maxlength="100" placeholder="${key === 'acts' ? '이름이나 숫자' : S.isMan(key, i) ? '이날 PV만 (숫자만 쓰면 00만PV)' : '이날 한 것만 적어요'}">${esc(form[key][i])}</textarea>${key === 'nums' ? '<small></small>' : ''}</label>`;
   }).join('');
   app.innerHTML = `
     <div class="datebar" style="margin:0">
@@ -120,13 +120,17 @@ function writePage({ date }) {
       <button data-act="day" data-n="1" aria-label="다음 날">${ic.next}</button>
     </div>
     ${hintHtml()}
+    ${S.oldGoals() ? `<div class="card"><p class="note" style="margin:0">장스오와 SOP가 따로 나뉘었어요. 전에 정한 숫자는 장스오에 들어 있으니 목표를 다시 확인해 주세요.</p>
+      <a class="btn sec wide" href="#goal" style="text-decoration:none">목표 확인하기</a></div>` : ''}
     <section class="card"><h2><i>1</i>이번 회계연도 내가 반드시 만들고 싶은 결과</h2>
       <p class="goal">${esc(form.goals.goal.trim()) || '아직 정하지 않았어요'}</p></section>
     <section class="card"><h2><i>2</i>행동목표 3가지 (일 단위)</h2>${rows('acts')}</section>
-    <section class="card"><h2><i>3</i>결과목표 3가지 (주 단위)</h2>${rows('nums')}</section>
+    <section class="card"><h2><i>3</i>결과목표 4가지 (주 단위)</h2>
+      <p class="note">월요일부터 일요일까지 적은 것이 쌓여서 이미지에 나와요.</p>${rows('nums')}</section>
     <button class="btn pri wide" data-act="image">${ic.img}이미지로 보기</button>
     <p class="note saved">쓰는 대로 이 폰에 저장돼요</p>`;
   app.querySelectorAll('textarea').forEach(grow);
+  showWeek(date);
 }
 function grow(t) { t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; }
 
@@ -137,7 +141,7 @@ app.addEventListener('input', e => {
   if (t.matches('textarea')) grow(t);
   if ('goal' in t.dataset) { goals.goal = t.value; saveGoals(); return; }
   const { key, i } = t.closest('[data-key]').dataset;
-  if (t.closest('.entry')) { form[key][i] = t.value; t.nextElementSibling.textContent = auto(key, i); saved(S.saveDay(route().date, form)); return; }
+  if (t.closest('.entry')) { form[key][i] = t.value; saved(S.saveDay(route().date, form)); showWeek(route().date); return; }
   const n = S.digits(t.value, S.isMan(key, i)), shown = S.comma(n);
   goals[key][i].n = n;
   if (t.value !== shown) t.value = shown;
@@ -195,7 +199,7 @@ async function viewPage({ date }) {
   const img = $('.shot');
   await ensureFonts();
   try {
-    const blob = await toBlob(draw(S.openDay(date), dotDate(date)));
+    const blob = await toBlob(draw({ ...S.openDay(date), week: S.weekTotals(date) }, dotDate(date)));
     if (!img.isConnected) return;
     if (shot) URL.revokeObjectURL(shot.url);
     shot = { date, blob, url: URL.createObjectURL(blob) };
@@ -241,6 +245,7 @@ document.addEventListener('click', e => {
     case 'day': location.hash = `#w/${move(route().date, +d.n)}`; break;
     case 'goal-done':
       if (S.goalsEmpty(goals)) { toast('목표를 하나라도 적어 주세요'); break; }
+      saveGoals();
       if (route().name === 'w') { render(); scrollTo(0, 0); } else location.hash = '#w';
       break;
     case 'image':

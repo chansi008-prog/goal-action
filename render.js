@@ -1,4 +1,4 @@
-import { targetText, entryText } from './store.js';
+import { targetText } from './store.js';
 
 // 그림: 원본 양식(1369×753)과 같은 자리에 그린다. 좌표는 원본 이미지에서 잰 값.
 export const W = 1369, H = 753;
@@ -101,20 +101,20 @@ export function draw(day, dateLabel, scale = SCALE) {
   onLine(ctx, clean(day.goals.goal), 106, 276, 1158, 66, 30);
 
   // 한 줄 = 목표(빨강) + 그날 적은 것(검정)
-  const list = (x, n, title, key) => {
+  const list = (x, n, title, key, ys, hs, vals) => {
     box(x, 364, 603, 309);
     heading(n, title, x + 36, 399, 0);
-    [461.5, 546.5, 637.5].forEach((y, i) => {
+    ys.forEach((y, i) => {
       text(`${i + 1}.`, x + 36, y - 9, 25, 500, INK);
       dash(x + 82, x + 563, y);
-      const h = i ? 62 : 46;
+      const h = hs[i];
       const used = onLine(ctx, targetText(key, i, day.goals[key][i]), x + 86, y, 275, h, 22, RED);
       const left = used ? used + 16 : 0;
-      onLine(ctx, clean(entryText(key, i, day[key][i])), x + 86 + left, y, 473 - left, h, 22);
+      onLine(ctx, clean(vals[i]), x + 86 + left, y, 473 - left, h, 22);
     });
   };
-  list(66, '2', '행동목표 3가지 (일 단위)', 'acts');
-  list(701, '3', '결과목표 3가지 (주 단위)', 'nums');
+  list(66, '2', '행동목표 3가지 (일 단위)', 'acts', [461.5, 546.5, 637.5], [46, 62, 62], day.acts);
+  list(701, '3', '결과목표 4가지 (주 단위)', 'nums', [457.5, 519.5, 581.5, 643.5], [42, 46, 46, 46], day.week);
 
   text('열심히만 해서는 성공할 수 없다', 66, 731, 14.5, 300, FOOT, { width: 207 });
   if (dateLabel) text(dateLabel, 1303, 731, 17, 500, GREEN, { align: 'right' });
