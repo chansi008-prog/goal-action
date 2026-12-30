@@ -1,7 +1,7 @@
 import * as S from './store.js';
 import { draw, ensureFonts, toBlob, W, H } from './render.js';
 
-const APP_VERSION = 'v1.1';
+const APP_VERSION = 'v1.2';
 const $ = (s, el = document) => el.querySelector(s);
 const app = $('#app');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -10,6 +10,8 @@ const ic = {
   cal: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
   set: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>',
   goal: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12h.01"/></svg>',
+  share: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M5 12v8h14v-8"/></svg>',
+  down: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 20h14"/></svg>',
   img: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg>',
   prev: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
   next: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>',
@@ -184,7 +186,10 @@ let shot = null;   // { date, blob, url }
 async function viewPage({ date }) {
   app.innerHTML = `<h1>${longDate(date)}</h1>
     <img class="shot" width="${W}" height="${H}" alt="${longDate(date)} 작성 내용 이미지">
-    <button class="btn pri wide" data-act="share" disabled>${ic.img}저장 · 공유</button>
+    <div class="btns">
+      ${canShare ? `<button class="btn pri" data-act="share" disabled>${ic.share}공유하기</button>` : ''}
+      <button class="btn ${canShare ? 'sec' : 'pri'}" data-act="save" disabled>${ic.down}저장하기</button></div>
+    ${canShare ? '' : '<p class="note">이 브라우저에는 공유 창이 없어요. 저장한 뒤 카톡에서 사진을 보내 주세요.</p>'}
     <div class="btns"><button class="btn sec" data-act="edit" data-d="${date}">${ic.pen}고치기</button>
     ${S.getDay(date) ? `<button class="btn bad" data-act="del" data-d="${date}">삭제</button>` : ''}</div>`;
   const img = $('.shot');
@@ -195,20 +200,25 @@ async function viewPage({ date }) {
     if (shot) URL.revokeObjectURL(shot.url);
     shot = { date, blob, url: URL.createObjectURL(blob) };
     img.src = shot.url;
-    $('[data-act="share"]').disabled = false;
+    app.querySelectorAll('[data-act="share"], [data-act="save"]').forEach(b => { b.disabled = false; });
   } catch (e) { toast(e.message); }
 }
 
-async function give(blob, name) {
-  const file = new File([blob], name, { type: blob.type });
-  if ((isIOS || /Android/.test(ua)) && navigator.canShare?.({ files: [file] })) {
-    try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; }
-  }
+// 이 기기에서 이미지 파일을 공유 창으로 보낼 수 있는지
+const canShare = (() => {
+  try { return !!navigator.share && navigator.canShare({ files: [new File(['x'], 'a.png', { type: 'image/png' })] }); } catch { return false; }
+})();
+async function share(blob, name) {
+  try { await navigator.share({ files: [new File([blob], name, { type: blob.type })] }); }
+  catch (e) { if (e.name !== 'AbortError') toast('공유 창을 열지 못했어요. 저장한 뒤 보내 주세요'); }
+}
+function download(blob, name) {
   const a = document.createElement('a'), url = URL.createObjectURL(blob);
   a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
-  toast('내려받기 폴더에 저장했어요');
+  toast(isIOS ? '파일 앱에 저장돼요' : '내려받기 폴더에 저장했어요');
 }
+const shotName = () => `목표를행동으로_${shot.date}.png`;
 
 // ── 설정 ──
 function setPage() {
@@ -237,7 +247,12 @@ document.addEventListener('click', e => {
       location.hash = `#view/${route().date}`; break;
     case 'month': location.replace(`#log/${d.m}`); break;
     case 'cell': location.hash = S.getDay(d.d) ? `#view/${d.d}` : `#w/${d.d}`; break;
-    case 'share': if (shot) give(shot.blob, `목표를행동으로_${shot.date}.png`); break;
+    case 'share': if (shot) share(shot.blob, shotName()); break;
+    // 아이폰 웹앱은 사진첩에 바로 넣을 수 없어, 공유 창의 '이미지 저장'으로 넣는다
+    case 'save':
+      if (!shot) break;
+      if (isIOS && canShare) { toast("열린 창에서 '이미지 저장'을 누르세요"); share(shot.blob, shotName()); } else download(shot.blob, shotName());
+      break;
     case 'edit': location.hash = `#w/${d.d}`; break;
     case 'del': {
       const old = S.getDay(d.d);
@@ -246,7 +261,7 @@ document.addEventListener('click', e => {
       toast(`${shortDate(d.d)} 기록을 지웠어요`, '되돌리기', () => { S.saveDay(d.d, old); render(); });
       break;
     }
-    case 'export': give(new Blob([S.exportJson()], { type: 'application/json' }), `목표를행동으로_백업_${today()}.json`); break;
+    case 'export': (isIOS && canShare ? share : download)(new Blob([S.exportJson()], { type: 'application/json' }), `목표를행동으로_백업_${today()}.json`); break;
     case 'import': $('[data-file]').click(); break;
     case 'install': installEvent?.prompt(); installEvent = null; break;
     case 'hint-off': S.setOpt('hint', '1'); render(); break;
