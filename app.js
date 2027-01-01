@@ -1,7 +1,7 @@
 import * as S from './store.js';
 import { draw, ensureFonts, toBlob, W, H } from './render.js';
 
-const APP_VERSION = 'v1.3';
+const APP_VERSION = 'v1.4';
 const $ = (s, el = document) => el.querySelector(s);
 const app = $('#app');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -10,6 +10,7 @@ const ic = {
   cal: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
   set: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>',
   goal: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12h.01"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg>',
   share: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M5 12v8h14v-8"/></svg>',
   down: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 20h14"/></svg>',
   img: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg>',
@@ -93,7 +94,7 @@ function goalPage() {
     <section class="card"><h2><i>1</i>이번 회계연도 내가 반드시 만들고 싶은 결과</h2>
       <textarea rows="1" maxlength="90" data-goal aria-label="만들고 싶은 결과" placeholder="올해 꼭 이룰 결과 하나">${esc(goals.goal)}</textarea></section>
     <section class="card"><h2><i>2</i>행동목표 3가지 (일 단위)</h2>${rows('acts')}</section>
-    <section class="card"><h2><i>3</i>결과목표 4가지 (주 단위)</h2>${rows('nums')}</section>
+    <section class="card"><h2><i>3</i>결과목표 4가지 (일 단위)</h2>${rows('nums')}</section>
     <button class="btn pri wide" data-act="goal-done">목표 정하기 완료</button>`;
   app.querySelectorAll('textarea').forEach(grow);
 }
@@ -102,16 +103,26 @@ const saveGoals = () => saved(S.saveGoals(goals, today()));
 
 // ── 매일 적기 ──
 let form = null;   // 지금 화면에 있는 하루
-// 결과목표 아래에 이미지에 나올 주간 누적을 보여준다
-const showWeek = date => S.weekTotals(date).forEach((v, i) => { $(`.entry[data-key="nums"][data-i="${i}"] small`).textContent = v && `이번 주 누적: ${v}`; });
+// 이름 칸: 한 칸에 한 명, 기본 세 칸. PV만 숫자 한 칸
+const cell = (name, n, v = '') => `<input class="cell" maxlength="20" autocomplete="off" placeholder="이름" aria-label="${name} 이름 ${n}" value="${esc(v)}">`;
+function entryHtml(key, i) {
+  const name = S.ITEMS[key][i][0], v = form[key][i];
+  let body;
+  if (S.isMan(key, i)) {
+    const num = S.entryText(key, i, v) !== v.trim();   // 전에 글로 적은 것은 그대로 둔다
+    body = `<div class="pv"><input class="cell" maxlength="30" autocomplete="off" inputmode="decimal" placeholder="숫자" aria-label="이날 PV" value="${esc(num ? v.replace(/[^\d.,]/g, '') : v)}"><span>만PV</span></div>`;
+  } else {
+    const names = S.toNames(v);
+    while (names.length < 3) names.push('');
+    body = `<div class="names"><div>${names.map((x, n) => cell(name, n + 1, x)).join('')}</div>
+      <button data-act="more" aria-label="${name} 이름 칸 늘리기">${ic.plus}</button></div>`;
+  }
+  return `<div class="entry" data-key="${key}" data-i="${i}"><span>${i + 1}. <em>${esc(S.targetText(key, i, form.goals[key][i]))}</em></span>${body}</div>`;
+}
 function writePage({ date }) {
   if (S.goalsEmpty(S.getGoals()) && !S.getDay(date)) return goalPage();
   form = S.openDay(date);
-  const rows = key => S.ITEMS[key].map((_, i) => {
-    const t = S.targetText(key, i, form.goals[key][i]);
-    return `<label class="entry" data-key="${key}" data-i="${i}"><span>${i + 1}. <em>${esc(t)}</em></span>
-      <textarea rows="1" maxlength="100" placeholder="${key === 'acts' ? '이름이나 숫자' : S.isMan(key, i) ? '이날 PV만 (숫자만 쓰면 00만PV)' : '이날 한 것만 적어요'}">${esc(form[key][i])}</textarea>${key === 'nums' ? '<small></small>' : ''}</label>`;
-  }).join('');
+  const rows = key => S.ITEMS[key].map((_, i) => entryHtml(key, i)).join('');
   app.innerHTML = `
     <div class="datebar" style="margin:0">
       <button data-act="day" data-n="-1" aria-label="전날">${ic.prev}</button>
@@ -125,23 +136,25 @@ function writePage({ date }) {
     <section class="card"><h2><i>1</i>이번 회계연도 내가 반드시 만들고 싶은 결과</h2>
       <p class="goal">${esc(form.goals.goal.trim()) || '아직 정하지 않았어요'}</p></section>
     <section class="card"><h2><i>2</i>행동목표 3가지 (일 단위)</h2>${rows('acts')}</section>
-    <section class="card"><h2><i>3</i>결과목표 4가지 (주 단위)</h2>
-      <p class="note">월요일부터 일요일까지 적은 것이 쌓여서 이미지에 나와요.</p>${rows('nums')}</section>
+    <section class="card"><h2><i>3</i>결과목표 4가지 (일 단위)</h2>${rows('nums')}</section>
     <button class="btn pri wide" data-act="image">${ic.img}이미지로 보기</button>
     <p class="note saved">쓰는 대로 이 폰에 저장돼요</p>`;
-  app.querySelectorAll('textarea').forEach(grow);
-  showWeek(date);
 }
 function grow(t) { t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; }
 
-const FIELDS = 'textarea, .row input';
+const FIELDS = 'textarea, .row input, .cell';
 app.addEventListener('input', e => {
   const t = e.target;
   if (!t.matches(FIELDS)) return;
   if (t.matches('textarea')) grow(t);
   if ('goal' in t.dataset) { goals.goal = t.value; saveGoals(); return; }
   const { key, i } = t.closest('[data-key]').dataset;
-  if (t.closest('.entry')) { form[key][i] = t.value; saved(S.saveDay(route().date, form)); showWeek(route().date); return; }
+  const entry = t.closest('.entry');
+  if (entry) {
+    form[key][i] = S.isMan(key, i) ? t.value : S.fromNames([...entry.querySelectorAll('.cell')].map(c => c.value));
+    saved(S.saveDay(route().date, form));
+    return;
+  }
   const n = S.digits(t.value, S.isMan(key, i)), shown = S.comma(n);
   goals[key][i].n = n;
   if (t.value !== shown) t.value = shown;
@@ -199,7 +212,7 @@ async function viewPage({ date }) {
   const img = $('.shot');
   await ensureFonts();
   try {
-    const blob = await toBlob(draw({ ...S.openDay(date), week: S.weekTotals(date) }, dotDate(date)));
+    const blob = await toBlob(draw(S.openDay(date), dotDate(date)));
     if (!img.isConnected) return;
     if (shot) URL.revokeObjectURL(shot.url);
     shot = { date, blob, url: URL.createObjectURL(blob) };
@@ -243,6 +256,12 @@ document.addEventListener('click', e => {
   const d = b.dataset;
   switch (d.act) {
     case 'day': location.hash = `#w/${move(route().date, +d.n)}`; break;
+    case 'more': {
+      const box = b.previousElementSibling, { key, i } = b.closest('.entry').dataset;
+      box.insertAdjacentHTML('beforeend', cell(S.ITEMS[key][i][0], box.children.length + 1));
+      box.lastElementChild.focus();
+      break;
+    }
     case 'goal-done':
       if (S.goalsEmpty(goals)) { toast('목표를 하나라도 적어 주세요'); break; }
       saveGoals();

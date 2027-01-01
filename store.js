@@ -17,7 +17,7 @@ const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); retu
 // ── 목표 ── 정해진 항목: [이름, 숫자 앞, 숫자 뒤]
 export const ITEMS = {
   acts: [['Call 10', ' - ', '명'], ['찾팅', ' - ', '회'], ['STP', ' - ', '번']],
-  nums: [['신규가입', ' ', '명'], ['장스오', ' ', '개 증가'], ['SOP', ' ', '개 증가'], ['매주', ' ', '만PV']],
+  nums: [['신규가입', ' ', '명'], ['장스오', ' ', '개 증가'], ['SOP', ' ', '개 증가'], ['PV', ' ', '만']],
 };
 // 숫자만 남기기. 만 단위는 10.5만처럼 소수점도 받는다
 export const isMan = (key, i) => ITEMS[key][i][2].startsWith('만');
@@ -58,7 +58,10 @@ export function saveGoals(g, today) {
 }
 
 // ── 하루 기록 ── acts·nums = 목표 옆에 적은 글
-const text = v => str(v, 400);
+const text = v => str(v, 2000);
+// 이름 칸 ↔ 글: 저장은 "김OO, 이OO" 한 줄로 한다. 1,000 같은 숫자 속 쉼표에서는 나누지 않는다
+export const toNames = v => v.split(/,(?!\d{3}(?!\d))/).map(s => s.trim()).filter(Boolean);
+export const fromNames = a => a.map(s => s.trim()).filter(Boolean).join(', ');
 const normDay = d => ({ goals: normGoals(d?.goals), acts: list('acts', d?.acts, text), nums: list('nums', d?.nums, text), at: Number(d?.at) || 0 });
 export const isEmpty = d => ![...d.acts, ...d.nums].some(s => s.trim());
 export function getDay(date) { const d = read(PRE + date); return d ? normDay(d) : null; }
@@ -79,26 +82,6 @@ export function allDates() {
     if (k.startsWith(PRE) && isDate(k.slice(PRE.length))) out.push(k.slice(PRE.length));
   }
   return out.sort();
-}
-
-// 주간 누적: 그 주 월요일부터 그날까지. 이름은 이어 붙이고 숫자는 더한다
-export function weekTotals(date) {
-  const [y, m, d] = date.split('-').map(Number), pad = n => String(n).padStart(2, '0');
-  const back = (new Date(y, m - 1, d).getDay() + 6) % 7, days = [];
-  for (let k = back; k >= 0; k--) {
-    const t = new Date(y, m - 1, d - k), r = getDay(`${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`);
-    if (r) days.push(r);
-  }
-  return ITEMS.nums.map((_, i) => {
-    const words = [];
-    let sum = null;
-    for (const r of days) {
-      const v = r.nums[i].trim(), n = amount(i, v);
-      if (n !== null) sum = (sum || 0) + n; else if (v) words.push(v.replace(/[,\s]+$/, ''));
-    }
-    if (sum !== null) words.push(withUnit(i, sum));
-    return words.join(', ');
-  });
 }
 
 export const getOpt = k => { try { return localStorage.getItem(OPT + k); } catch { return null; } };
