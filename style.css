@@ -39,8 +39,10 @@ textarea::placeholder { color: #8C837A; font-weight: 300; }
 .cell::placeholder { color: #8C837A; font-weight: 300; }
 .cell:focus { border-color: var(--green); box-shadow: 0 0 0 1.5px var(--green); }
 .names, .pv { display: flex; gap: 6px; margin-top: 8px; }
-.names > div { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-.names button { flex: none; align-self: flex-end; width: 44px; height: 46px; border: 1.5px solid #E3D3B4; border-radius: 12px; background: #FFF8E6; color: var(--green); display: grid; place-items: center; }
+.names > div:first-child { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.names > div:last-child { flex: none; align-self: flex-end; display: grid; gap: 6px; }
+.names button[hidden] { display: none; }
+.names button { width: 44px; height: 46px; border: 1.5px solid #E3D3B4; border-radius: 12px; background: #FFF8E6; color: var(--green); display: grid; place-items: center; }
 .pv { align-items: center; }
 .pv .cell { flex: 1; font-weight: 700; }
 .goal { margin: 8px 0 0; }

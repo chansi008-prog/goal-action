@@ -1,7 +1,7 @@
 import * as S from './store.js';
 import { draw, ensureFonts, toBlob, W, H } from './render.js';
 
-const APP_VERSION = 'v1.4';
+const APP_VERSION = 'v1.5';
 const $ = (s, el = document) => el.querySelector(s);
 const app = $('#app');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -10,6 +10,7 @@ const ic = {
   cal: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
   set: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>',
   goal: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12h.01"/></svg>',
+  minus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg>',
   plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg>',
   share: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M5 12v8h14v-8"/></svg>',
   down: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 20h14"/></svg>',
@@ -115,7 +116,8 @@ function entryHtml(key, i) {
     const names = S.toNames(v);
     while (names.length < 3) names.push('');
     body = `<div class="names"><div>${names.map((x, n) => cell(name, n + 1, x)).join('')}</div>
-      <button data-act="more" aria-label="${name} 이름 칸 늘리기">${ic.plus}</button></div>`;
+      <div><button data-act="less" aria-label="${name} 이름 칸 줄이기" ${names.length > 3 ? '' : 'hidden'}>${ic.minus}</button>
+      <button data-act="more" aria-label="${name} 이름 칸 늘리기">${ic.plus}</button></div></div>`;
   }
   return `<div class="entry" data-key="${key}" data-i="${i}"><span>${i + 1}. <em>${esc(S.targetText(key, i, form.goals[key][i]))}</em></span>${body}</div>`;
 }
@@ -257,9 +259,28 @@ document.addEventListener('click', e => {
   switch (d.act) {
     case 'day': location.hash = `#w/${move(route().date, +d.n)}`; break;
     case 'more': {
-      const box = b.previousElementSibling, { key, i } = b.closest('.entry').dataset;
+      const box = b.closest('.names').firstElementChild, { key, i } = b.closest('.entry').dataset;
       box.insertAdjacentHTML('beforeend', cell(S.ITEMS[key][i][0], box.children.length + 1));
       box.lastElementChild.focus();
+      b.previousElementSibling.hidden = false;
+      break;
+    }
+    // 빈칸부터 뒤에서 하나 줄인다. 다 찼으면 마지막 이름을 지우고 되돌릴 수 있게 한다
+    case 'less': {
+      const box = b.closest('.names').firstElementChild, { key, i } = b.closest('.entry').dataset, { date } = route();
+      const cells = [...box.children], c = cells.findLast(x => !x.value.trim()) || cells.at(-1), name = c.value.trim();
+      c.remove();
+      [...box.children].forEach((x, n) => x.setAttribute('aria-label', `${S.ITEMS[key][i][0]} 이름 ${n + 1}`));
+      b.hidden = box.children.length <= 3;
+      if (!name) break;
+      form[key][i] = S.fromNames([...box.children].map(x => x.value));
+      saved(S.saveDay(date, form));
+      toast(`${name} 칸을 지웠어요`, '되돌리기', () => {
+        const d = S.openDay(date);
+        d[key][i] = S.fromNames([d[key][i], name]);
+        saved(S.saveDay(date, d));
+        render();
+      });
       break;
     }
     case 'goal-done':

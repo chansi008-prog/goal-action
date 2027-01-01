@@ -1,5 +1,5 @@
 // 앱 파일을 저장해 인터넷 없이도 열리게 한다. 같은 주소의 다른 앱 저장본은 건드리지 않는다.
-const VERSION = 'goalact-v5';
+const VERSION = 'goalact-v6';
 const CORE = ['./', 'index.html', 'style.css', 'app.js', 'store.js', 'render.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 const FONT = 'https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2001@1.1/GmarketSans';
 
